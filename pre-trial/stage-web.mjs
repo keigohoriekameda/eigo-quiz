@@ -1,14 +1,15 @@
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeCatalog, readEdition } from './catalog.mjs';
+import { makePreviewCatalog, readEdition } from './catalog.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const destination = process.argv[2];
 if (!destination || process.argv.length !== 3) throw new Error('出力先に新しいディレクトリを指定してください。');
 const output = resolve(destination);
-const snapshot = readEdition(root);
-makeCatalog(snapshot);
+const { commit, levels: [levelOne] } = readEdition(root, 'HEAD', 1);
+const snapshot = { commit, questions: levelOne.filter(q => q.unit === 1 || q.unit === 2) };
+makePreviewCatalog(snapshot);
 await mkdir(output);
 const files = [
   'pre-trial/catalog.mjs', 'pre-trial/server.mjs', 'pre-trial/quiz.mjs', 'pre-trial/store.mjs',

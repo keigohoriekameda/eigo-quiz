@@ -8,6 +8,10 @@
   },
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/api/pre?__pre_path=/student"
+    },
+    {
       "source": "/teacher",
       "destination": "/api/pre?__pre_path=/teacher"
     },

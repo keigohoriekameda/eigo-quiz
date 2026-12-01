@@ -4,10 +4,15 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const tokenHash = token => createHash('sha256').update(token).digest('hex');
 
 export function createSupabaseConnection(env, fetcher = fetch) {
-  const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY } = env;
+  const {
+    NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, PRE_TRIAL_SUPABASE_REF,
+  } = env;
   const url = new URL(NEXT_PUBLIC_SUPABASE_URL);
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
-      !NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || !SUPABASE_SECRET_KEY || NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY === SUPABASE_SECRET_KEY) {
+  if (!/^[a-z0-9]{20}$/.test(PRE_TRIAL_SUPABASE_REF ?? '') ||
+      url.origin !== 'https://' + PRE_TRIAL_SUPABASE_REF + '.supabase.co' ||
+      url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
+      !NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith('sb_publishable_') ||
+      !SUPABASE_SECRET_KEY?.startsWith('sb_secret_')) {
     throw new Error('Supabaseの接続設定を確認してください。');
   }
 
@@ -15,7 +20,6 @@ export function createSupabaseConnection(env, fetcher = fetch) {
     const target = new URL(path, url);
     if (params) target.search = new URLSearchParams(params).toString();
     const headers = { apikey: key, accept: 'application/json' };
-    if (path.startsWith('/rest/') && key.startsWith('eyJ')) headers.authorization = 'Bearer ' + key;
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (prefer) headers.prefer = prefer;
     return fetcher(target, {

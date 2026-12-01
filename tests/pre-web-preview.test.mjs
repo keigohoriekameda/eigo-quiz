@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { createPreviewApp } from '../pre-trial/web-app.mjs';
 
 const env = {
-  VERCEL_ENV: 'preview', NEXT_PUBLIC_SUPABASE_URL: 'https://trial.example.test',
+  VERCEL_ENV: 'preview', NEXT_PUBLIC_SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co',
+  PRE_TRIAL_SUPABASE_REF: 'abcdefghijklmnopqrst',
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', SUPABASE_SECRET_KEY: 'sb_secret_test',
   AUTH_INTERNAL_EMAIL_DOMAIN: 'students.example.test', PRE_SKYLINE_PRODUCT_CODE: 'eigo-pre-pilot',
 };
@@ -20,6 +21,7 @@ const fixtureKeys = {
 
 function mockSupabase() {
   const data = {
+    eigo_pre_environment: [{ pilot: 'pre-first40' }],
     profiles: students.map((id, i) => ({ id, login_id: 'student-' + i, display_name: 'Student ' + i, is_active: true })),
     admin_users: [{ id: admin, display_name: 'Teacher', is_active: true }],
     products: [{ product_code: env.PRE_SKYLINE_PRODUCT_CODE, is_active: true }],
@@ -34,6 +36,7 @@ function mockSupabase() {
     conflicts: () => conflicts,
     async fetcher(url, options) {
       assert.equal(url.origin, env.NEXT_PUBLIC_SUPABASE_URL);
+      assert.equal(options.redirect, 'error');
       const body = options.body && JSON.parse(options.body);
       if (url.pathname === '/auth/v1/token') {
         assert.equal(options.headers.apikey, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
@@ -77,9 +80,8 @@ function mockSupabase() {
 }
 
 async function snapshot() {
-  const levels = await Promise.all(Array.from({ length: 7 }, async (_, i) =>
-    JSON.parse(await readFile(new URL('../data/pre-lv' + (i + 1) + '-draft.json', import.meta.url), 'utf8'))));
-  return { commit, levels };
+  const levelOne = JSON.parse(await readFile(new URL('../data/pre-lv1-draft.json', import.meta.url), 'utf8'));
+  return { commit, questions: levelOne.filter(q => q.unit === 1 || q.unit === 2) };
 }
 
 function client(handle) {
@@ -100,6 +102,31 @@ const teacherRoute = '/api/teacher/units/';
 const studentRoute = '/api/student/units/';
 const logIn = (send, loginId, role = 'student', status) =>
   send('/api/login', null, { role, loginId, password: testPassword }, status);
+
+test('Preview requires a matching dedicated project and a forty-question snapshot', async () => {
+  const source = await snapshot();
+  const blocked = async () => assert.fail('the connection must be rejected before any network request');
+  const build = (settings, fetcher = blocked, snapshot = source) =>
+    createPreviewApp({ snapshot, env: settings, fetcher });
+  await assert.rejects(build({ ...env, PRE_TRIAL_SUPABASE_REF: undefined }), /接続設定/);
+  await assert.rejects(build({ ...env, NEXT_PUBLIC_SUPABASE_URL: 'https://zyxwvutsrqponmlkjihg.supabase.co' }), /接続設定/);
+  await assert.rejects(build({ ...env, NEXT_PUBLIC_SUPABASE_URL: 'https://example.test' }), /接続設定/);
+  await assert.rejects(build({ ...env, SUPABASE_SECRET_KEY: 'not-a-secret-key' }), /接続設定/);
+  await assert.rejects(build(env, blocked, { ...source, questions: source.questions.slice(0, 39) }), /問題数/);
+  const outOfScope = { ...source.questions[0], unit: 3 };
+  await assert.rejects(build(env, blocked, { ...source, questions: [outOfScope, ...source.questions.slice(1)] }), /問題データ/);
+
+  const mock = mockSupabase();
+  mock.data.eigo_pre_environment = [];
+  let reads = 0;
+  await assert.rejects(build(env, (url, options) => {
+    assert.equal(url.pathname, '/rest/v1/eigo_pre_environment');
+    assert.equal(options.method, 'GET');
+    reads++;
+    return mock.fetcher(url, options);
+  }), /専用の試用データベース/);
+  assert.equal(reads, 1);
+});
 
 test('Web Preview reuses Skyline login and revokes access without writing shared tables', async () => {
   const mock = mockSupabase();
@@ -161,7 +188,7 @@ test('mock Supabase preserves approvals and per-student progress across Preview 
   const normal = { mode: 'normal' };
   let [quiz, parallel] = await Promise.all([send(start, student, normal), later(start, student, normal)]);
   assert.deepEqual(quiz, parallel);
-  const expected = q => source.levels[0].find(row => row.id === q.id).meaning_ja;
+  const expected = q => source.questions.find(row => row.id === q.id).meaning_ja;
   const answer = (view, choice) => ({ attempt: view.id, question: view.question.id, choice });
   const first = answer(quiz, quiz.question.choices.find(value => value !== expected(quiz.question)));
   const [feedback, repeated] = await Promise.all([send(submit, student, first), later(submit, student, first)]);

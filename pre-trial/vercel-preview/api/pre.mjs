@@ -18,8 +18,8 @@ export default {
       return await (await app)(request, path);
     } catch {
       app = undefined;
-      return new Response('試用画面を起動できません。', {
-        status: 503, headers: { ...privateHeaders, 'content-type': 'text/plain; charset=utf-8' },
+      return Response.json({ error: '試用画面を起動できません。時間をおいてやり直してください。' }, {
+        status: 503, headers: privateHeaders,
       });
     }
   },
