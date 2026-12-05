@@ -40,7 +40,9 @@ export function createSupabaseConnection(env, fetcher = fetch) {
     async rows(table, options) {
       const response = await send('/rest/v1/' + table, SUPABASE_SECRET_KEY, options);
       if (!response.ok) throw new Error('Supabaseのデータを処理できません。');
-      return response.status === 204 ? [] : response.json();
+      if (response.status === 204) return [];
+      const text = await response.text();
+      return text ? JSON.parse(text) : [];
     },
   };
 }
