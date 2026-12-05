@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: '22'
       - name: Scoring, review and cross-login persistence (mock DB)
-        run: node --test pre-trial/tests/cloud-smoke.test.mjs
+        run: node --test pre-trial/tests/*.test.mjs
