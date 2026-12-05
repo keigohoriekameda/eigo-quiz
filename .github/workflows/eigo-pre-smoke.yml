@@ -1,0 +1,22 @@
+name: Eigo Pre automated smoke
+on:
+  push:
+    branches:
+      - feature/vocab-2500-foundation
+  pull_request:
+    paths:
+      - 'pre-trial/**'
+      - '.github/workflows/eigo-pre-smoke.yml'
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Scoring, review and cross-login persistence (mock DB)
+        run: node --test pre-trial/tests/cloud-smoke.test.mjs
